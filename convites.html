@@ -24,8 +24,11 @@
     .enigma { border-top: 1px solid var(--suave); border-bottom: 1px solid var(--suave); padding: 10px 0; margin: 14px 0; }
     .enigma p { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 15px; margin: 4px 0; }
     .regras { font-family: system-ui, sans-serif; font-size: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 24px; margin: 10px 0; padding: 0; list-style: none; }
+    .qr { float: right; width: 128px; margin: 0 0 8px 16px; text-align: center; font-family: system-ui, sans-serif; font-size: 11px; line-height: 1.3; color: var(--suave); }
+    .qr svg { display: block; width: 128px; height: 128px; background: #fff; }
+    .qr p { font-size: 11px; margin: 4px 0 0; }
     .rodape { font-family: system-ui, sans-serif; font-size: 12px; color: var(--suave); margin: 12px 0 0; }
-    @media (max-width: 600px) { .regras { grid-template-columns: 1fr; } .convite { padding: 20px; } }
+    @media (max-width: 600px) { .qr { width: 96px; } .qr svg { width: 96px; height: 96px; } .regras { grid-template-columns: 1fr; } .convite { padding: 20px; } }
     @media print {
       body { background: #fff; padding: 0; }
       .barra { display: none; }
@@ -42,6 +45,7 @@
   <div id="convites"></div>
 
   <script src="dados/jogo.js"></script>
+  <script src="js/vendor/qrcode.js"></script>
   <script>
     (function () {
       var J = window.JOGO;
@@ -83,8 +87,25 @@
       document.querySelector('.barra').insertBefore(sel, document.querySelector('.barra span'));
 
       var zona = document.getElementById('convites');
+
+      // Código QR para o jogo: aponta para a página inicial deste site.
+      var enderecoJogo = new URL('./', location.href).href;
+      function blocoQR() {
+        var caixa = el('div', null, 'qr');
+        try {
+          var q = qrcode(0, 'M');
+          q.addData(enderecoJogo);
+          q.make();
+          caixa.innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+          var svg = caixa.querySelector('svg');
+          if (svg) { svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', 'Código QR para abrir o jogo: ' + enderecoJogo); }
+        } catch (e) { /* sem biblioteca: fica só o texto */ }
+        caixa.appendChild(el('p', 'Apontem a câmara para abrir o jogo e ver como se joga.'));
+        return caixa;
+      }
       D.turmas.forEach(function (t) {
         var c = el('article', null, 'convite');
+        c.appendChild(blocoQR());
         c.appendChild(el('p', 'Missão secreta · ' + ((D.semana && D.semana.nome) || D.nome || ''), 'selo'));
         c.appendChild(el('h2', 'Encontraram-me.'));
         c.appendChild(el('p', 'Convite para a turma ' + t.turma, 'turma'));
