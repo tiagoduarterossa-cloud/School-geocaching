@@ -28,12 +28,22 @@
     li button { margin-left: 6px; font-size: 13px; }
     .aviso { color: var(--aviso); font-size: 14px; }
     .nota { font-size: 14px; color: var(--suave); }
+    .campo { margin-bottom: 10px; }
+    .campo label { display: block; font-weight: 700; font-size: 14px; margin-bottom: 4px; }
+    .linha { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    select, textarea, input[type=number] { font-size: 16px; padding: 10px; border-radius: 10px; border: 1px solid var(--borda); background: var(--campo); color: var(--texto); }
+    textarea { width: 100%; box-sizing: border-box; min-height: 70px; font-family: inherit; }
+    input[type=number] { width: 90px; }
+    details.mapa img { width: 100%; height: auto; border-radius: 10px; margin-top: 6px; background: #fff; }
+    .a-ler { opacity: .6; pointer-events: none; }
+    #lista li small { color: var(--suave); display: block; }
+    #lista li .mau { font-weight: 700; }
   </style>
 </head>
 <body>
 <main>
   <h1>Levantamento do recinto</h1>
-  <p class="nota">Só para o organizador. Dá a volta ao limite onde os grupos podem andar e marca a base, as caches e os sítios a evitar. Funciona sem rede e fica tudo guardado neste telemóvel. Mantém o ecrã ligado e esta página aberta: com o ecrã apagado o telemóvel deixa de dar a posição.</p>
+  <p class="nota">Só para o organizador. Em cada cache: escolhe o quadrado do mapa, escreve onde está a caixa e carrega em Marcar. O GPS é uma ajuda; o quadrado e a descrição é que contam. Funciona sem rede e fica tudo guardado neste telemóvel. Mantém o ecrã ligado e esta página aberta, e marca ao ar livre, não dentro de edifícios.</p>
 
   <div class="caixa gps" aria-live="polite">
     <span>GPS: <strong id="precisao">à espera…</strong></span>
@@ -41,7 +51,23 @@
   </div>
 
   <div class="caixa">
-    <input type="text" id="nome" placeholder="Nome do ponto (ex.: banco junto ao campo)" aria-label="Nome do ponto">
+    <div class="campo">
+      <label for="numero">Número da cache</label>
+      <input type="number" id="numero" min="1" max="99" inputmode="numeric">
+    </div>
+    <div class="campo">
+      <label for="coluna">Quadrado do mapa</label>
+      <div class="linha">
+        <select id="coluna" aria-label="Coluna"><option value="">Coluna</option><option>A</option><option>B</option><option>C</option><option>D</option><option>E</option><option>F</option></select>
+        <select id="linha" aria-label="Linha"><option value="">Linha</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option></select>
+        <select id="andar" aria-label="Andar"><option value="">Exterior</option><option value="0">Rés-do-chão</option><option value="1">1º andar</option><option value="2">2º andar</option><option value="3">3º andar</option></select>
+      </div>
+      <details class="mapa"><summary>Ver mapa com a quadrícula</summary><img src="dados/mapa.svg" alt="Mapa da escola com quadrícula de A a F e de 1 a 10"></details>
+    </div>
+    <div class="campo">
+      <label for="nome">Onde está, exatamente</label>
+      <textarea id="nome" placeholder="O que se vê e o que se toca. Ex.: No pinhal, junto ao tronco caído grande; a caixa está por baixo do tronco, do lado do caminho."></textarea>
+    </div>
     <div class="botoes">
       <button type="button" class="grande" id="gravar">Começar a gravar o perímetro</button>
       <button type="button" class="base" data-tipo="base">Marcar base</button>
@@ -64,11 +90,12 @@
 
   <div class="caixa">
     <div class="botoes">
+      <button type="button" id="partilhar" class="grande">Enviar a lista das caches (mensagem)</button>
       <button type="button" id="exportar" class="grande">Guardar ficheiro (para enviar)</button>
       <button type="button" id="desfazer">Apagar último troço</button>
       <button type="button" id="limpar">Apagar tudo</button>
     </div>
-    <p class="nota">O ficheiro é um GeoJSON: abre no Google Earth, no geojson.io ou em qualquer programa de mapas. Envia-o para se fazer o mapa do jogo com a quadrícula.</p>
+    <p class="nota">A lista é texto simples, uma linha por cache, para mandar por WhatsApp ou e-mail. O ficheiro (GeoJSON) leva também as posições do GPS e abre no Google Earth ou no geojson.io.</p>
   </div>
 </main>
 
@@ -81,6 +108,7 @@
   var NOMES = { base: 'Base', cache: 'Cache', perigo: 'Zona a evitar', nota: 'Ponto' };
 
   var dados = carregar();
+  var leituras = [];     // leituras recentes do GPS, para escolher a melhor ao marcar
   var ultimo = null;       // última posição recebida
   var gravando = false;
   var trancaEcra = null;
@@ -115,8 +143,10 @@
   function recebido(p) {
     var c = p.coords;
     ultimo = { lat: c.latitude, lon: c.longitude, prec: Math.round(c.accuracy), t: Date.now() };
+    leituras.push(ultimo);
+    if (leituras.length > 60) leituras.shift();
     var el = $('precisao');
-    el.textContent = '± ' + ultimo.prec + ' m';
+    el.textContent = '± ' + ultimo.prec + ' m' + (ultimo.prec > 100 ? ' (liga a localização exata nas definições)' : ultimo.prec > PRECISAO_MAX ? ' (fraco: vai para céu aberto)' : '');
     el.className = ultimo.prec <= 6 ? 'bom' : ultimo.prec <= PRECISAO_MAX ? 'medio' : 'mau';
     if (gravando && ultimo.prec <= PRECISAO_MAX) {
       var traco = dados.tracos[dados.tracos.length - 1];
@@ -152,22 +182,74 @@
     if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (l) { trancaEcra = l; }).catch(function () {});
   }
   document.addEventListener('visibilitychange', function () {
-    if (gravando && document.visibilityState === 'visible') pedirEcraLigado();
+    if (document.visibilityState === 'visible') pedirEcraLigado();
   });
 
   // ---------- pontos ----------
+  function numeroSeguinte() {
+    var usados = dados.pontos.filter(function (p) { return p.tipo === 'cache'; }).map(function (p) { return p.numero || 0; });
+    var n = 1;
+    while (usados.indexOf(n) >= 0) n++;
+    return n;
+  }
+  function prepararFormulario() {
+    $('numero').value = numeroSeguinte();
+  }
+
+  // Espera até 12 s pela melhor leitura do GPS feita depois de carregar no botão.
+  function melhorLeitura(desde) {
+    return new Promise(function (resolver) {
+      var fim = Date.now() + 12000;
+      (function ver() {
+        var novas = leituras.filter(function (l) { return l.t >= desde; });
+        var melhor = novas.reduce(function (m, l) { return !m || l.prec < m.prec ? l : m; }, null);
+        if ((melhor && melhor.prec <= 8) || Date.now() >= fim) return resolver(melhor);
+        setTimeout(ver, 500);
+      })();
+    });
+  }
+
   document.querySelectorAll('[data-tipo]').forEach(function (b) {
     b.addEventListener('click', function () {
-      if (!ultimo || Date.now() - ultimo.t > 30000) return aviso('Ainda não tenho a tua posição. Espera pelo GPS.');
       var tipo = b.getAttribute('data-tipo');
+      var texto = $('nome').value.trim();
+      var quadrado = $('coluna').value && $('linha').value ? $('coluna').value + $('linha').value : '';
+      var numero = Math.round(Number($('numero').value)) || null;
+      if (tipo === 'cache') {
+        if (!numero) return aviso('Escreve o número da cache.');
+        if (dados.pontos.some(function (p) { return p.tipo === 'cache' && p.numero === numero; }) &&
+            !confirm('Já existe a cache ' + numero + '. Substituir?')) return;
+        if (!quadrado) return aviso('Escolhe o quadrado do mapa (coluna e linha).');
+        if (texto.length < 15) return aviso('Descreve melhor onde está a caixa: o que se vê e o que se toca.');
+      }
       if (tipo === 'base' && dados.pontos.some(function (p) { return p.tipo === 'base'; }) &&
           !confirm('Já marcaste uma base. Marcar outra?')) return;
-      var nome = $('nome').value.trim() || (NOMES[tipo] + ' ' + (dados.pontos.filter(function (p) { return p.tipo === tipo; }).length + 1));
-      dados.pontos.push({ tipo: tipo, nome: nome, lat: ultimo.lat, lon: ultimo.lon, prec: ultimo.prec, t: new Date().toISOString() });
-      $('nome').value = '';
-      aviso(ultimo.prec > PRECISAO_MAX ? 'Marcado, mas com precisão fraca (± ' + ultimo.prec + ' m). Descreve bem o sítio no nome.' : 'Marcado: ' + nome + '.');
-      guardar();
-      desenhar();
+      pedirEcraLigado();
+      var botoes = document.querySelector('.botoes');
+      botoes.classList.add('a-ler');
+      aviso('A ler o GPS (até 12 segundos)… fica parado ao ar livre.');
+      melhorLeitura(Date.now()).then(function (l) {
+        botoes.classList.remove('a-ler');
+        var estado = !l ? 'sem sinal' : l.prec > PRECISAO_MAX ? 'fraco' : 'bom';
+        // O mesmo sítio que o ponto anterior, marcado bem antes, quase sempre é GPS preso.
+        var anterior = dados.pontos[dados.pontos.length - 1];
+        if (l && anterior && anterior.lat !== undefined && distancia([anterior.lat, anterior.lon], [l.lat, l.lon]) < 2 &&
+            Date.now() - new Date(anterior.t).getTime() > 20000) estado = 'repetido';
+        if (tipo === 'cache') dados.pontos = dados.pontos.filter(function (p) { return !(p.tipo === 'cache' && p.numero === numero); });
+        var nome = tipo === 'cache' ? 'Cache ' + numero : (texto || NOMES[tipo] + ' ' + (dados.pontos.filter(function (p) { return p.tipo === tipo; }).length + 1));
+        var ponto = { tipo: tipo, nome: nome, numero: tipo === 'cache' ? numero : null, quadrado: quadrado, andar: $('andar').value === '' ? null : Number($('andar').value),
+          descricao: texto, gps: estado, t: new Date().toISOString() };
+        if (l && estado !== 'repetido') { ponto.lat = l.lat; ponto.lon = l.lon; ponto.prec = l.prec; }
+        dados.pontos.push(ponto);
+        $('nome').value = ''; $('coluna').value = ''; $('linha').value = ''; $('andar').value = '';
+        prepararFormulario();
+        aviso(estado === 'bom' ? 'Marcado: ' + nome + '.'
+          : estado === 'repetido' ? 'Marcado: ' + nome + ', sem GPS: a posição era igual à do ponto anterior (GPS preso). O quadrado e a descrição ficaram guardados.'
+          : estado === 'fraco' ? 'Marcado: ' + nome + ', com GPS fraco (± ' + l.prec + ' m). O quadrado e a descrição é que contam.'
+          : 'Marcado: ' + nome + ', sem GPS. O quadrado e a descrição ficaram guardados.');
+        guardar();
+        desenhar();
+      });
     });
   });
 
@@ -188,7 +270,7 @@
   function desenhar() {
     var todos = [];
     dados.tracos.forEach(function (t) { t.forEach(function (p) { todos.push(p); }); });
-    dados.pontos.forEach(function (p) { todos.push([p.lat, p.lon]); });
+    dados.pontos.forEach(function (p) { if (p.lat !== undefined) todos.push([p.lat, p.lon]); });
     if (ultimo) todos.push([ultimo.lat, ultimo.lon]);
     var svg = $('desenho');
     var n = 0;
@@ -218,6 +300,7 @@
         t.map(function (p) { return X(p) + ',' + Y(p); }).join(' ') + '"/>';
     });
     dados.pontos.forEach(function (p, i) {
+      if (p.lat === undefined) return;
       var q = [p.lat, p.lon];
       h += '<circle cx="' + X(q) + '" cy="' + Y(q) + '" r="9" fill="' + CORES[p.tipo] + '" stroke="#fff" stroke-width="2"/>' +
            '<text x="' + X(q) + '" y="' + (Y(q) - 13) + '" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">' + (i + 1) + '</text>';
@@ -235,7 +318,12 @@
     ol.innerHTML = '';
     dados.pontos.forEach(function (p, i) {
       var li = document.createElement('li');
-      li.textContent = NOMES[p.tipo] + ': ' + p.nome + ' (± ' + p.prec + ' m)';
+      li.appendChild(document.createTextNode(p.nome + (p.quadrado ? ' · ' + p.quadrado : '') + (p.andar !== null && p.andar !== undefined ? ' · ' + (p.andar === 0 ? 'R/C' : p.andar + 'º andar') : '')));
+      var det = document.createElement('small');
+      var gps = p.gps === 'repetido' ? 'GPS preso' : p.gps === 'sem sinal' ? 'sem GPS' : p.prec ? 'GPS ± ' + p.prec + ' m' : 'sem GPS';
+      det.textContent = (p.descricao || (p.tipo === 'cache' ? 'SEM DESCRIÇÃO' : '')) + ' · ' + gps;
+      if (p.tipo === 'cache' && (!p.quadrado || !p.descricao)) det.className = 'mau';
+      li.appendChild(det);
       var b = document.createElement('button');
       b.type = 'button'; b.textContent = 'apagar';
       b.addEventListener('click', function () {
@@ -247,6 +335,24 @@
     });
   }
 
+  // ---------- lista em texto ----------
+  function textoLista() {
+    var caches = dados.pontos.filter(function (p) { return p.tipo === 'cache'; }).sort(function (a, b) { return (a.numero || 0) - (b.numero || 0); });
+    var outros = dados.pontos.filter(function (p) { return p.tipo !== 'cache'; });
+    var linhas = ['Geocaching: caches marcadas (' + caches.length + ')'];
+    caches.forEach(function (p) {
+      linhas.push((p.nome || 'Cache') + ' · ' + (p.quadrado || '??') + ' · ' + (p.andar === null || p.andar === undefined ? 'exterior' : p.andar === 0 ? 'R/C' : p.andar + 'º andar') + ' · ' + (p.descricao || 'SEM DESCRIÇÃO'));
+    });
+    outros.forEach(function (p) { linhas.push(NOMES[p.tipo] + ' · ' + (p.quadrado || '??') + ' · ' + (p.descricao || p.nome)); });
+    return linhas.join('\n');
+  }
+  $('partilhar').addEventListener('click', function () {
+    var t = textoLista();
+    if (navigator.share) { navigator.share({ title: 'Caches do geocaching', text: t }).catch(function () {}); return; }
+    if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { aviso('Lista copiada. Cola-a numa mensagem.'); }, function () { prompt('Copia a lista:', t); });
+    else prompt('Copia a lista:', t);
+  });
+
   // ---------- exportar ----------
   $('exportar').addEventListener('click', function () {
     var feats = [];
@@ -256,8 +362,9 @@
         geometry: { type: 'LineString', coordinates: t.map(function (p) { return [p[1], p[0]]; }) } });
     });
     dados.pontos.forEach(function (p) {
-      feats.push({ type: 'Feature', properties: { tipo: p.tipo, nome: p.nome, precisao_m: p.prec, hora: p.t },
-        geometry: { type: 'Point', coordinates: [p.lon, p.lat] } });
+      feats.push({ type: 'Feature', properties: { tipo: p.tipo, nome: p.nome, numero: p.numero || null, quadrado: p.quadrado || '', andar: p.andar === undefined ? null : p.andar,
+          descricao: p.descricao || '', gps: p.gps || (p.prec ? 'bom' : 'sem sinal'), precisao_m: p.prec || null, hora: p.t },
+        geometry: p.lat !== undefined ? { type: 'Point', coordinates: [p.lon, p.lat] } : null });
     });
     if (!feats.length) return aviso('Ainda não há nada para guardar.');
     var texto = JSON.stringify({ type: 'FeatureCollection', features: feats }, null, 1);
@@ -275,7 +382,9 @@
   });
 
   atualizarBotao();
+  prepararFormulario();
   desenhar();
+  document.addEventListener('click', function () { if (!trancaEcra) pedirEcraLigado(); }, { once: true });
 })();
 </script>
 </body>
