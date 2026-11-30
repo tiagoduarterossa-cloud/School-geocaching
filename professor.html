@@ -38,6 +38,7 @@
     .registo td { height: 32px; }
     .folha td { height: 48px; }
     .folha td:nth-child(2) { width: 60%; }
+    .nota-dados { color: #5b6d68; font-size: 14px; }
     .folha-grupo { break-inside: avoid; margin-bottom: 24px; }
     .rodape-folha { font-size: 13px; color: #5b6d68; }
     @media print { .folha-grupo { break-after: page; } }
@@ -168,7 +169,14 @@
         avisos.push('O ' + t.ano + 'º ano tem ' + probs.length + ' problemas, mas a turma ' + t.turma + ' tem ' + t.caches.length + ' caches.');
       }
     });
+    // mesmosProblemasPorAno: decisão de dar os mesmos problemas a todas as turmas do
+    // mesmo ano (por exemplo, problemas do Canguru que não têm versões). Não é um erro.
+    var notas = [];
+    if (D.mesmosProblemasPorAno) {
+      notas.push('As turmas do mesmo ano têm os mesmos problemas (decisão tomada). Os códigos e as caches continuam a ser diferentes por turma, e os grupos começam em problemas diferentes.');
+    }
     Object.keys(D.problemas).forEach(function (ano) {
+      if (D.mesmosProblemasPorAno) return;
       var turmasDoAno = D.turmas.filter(function (t) { return String(t.ano) === ano; }).map(function (t) { return t.turma; });
       D.problemas[ano].forEach(function (p, i) {
         var n = Array.isArray(p) ? p.length : 1;
@@ -186,6 +194,7 @@
       caixa.appendChild(ul);
       document.getElementById('avisos').appendChild(caixa);
     }
+    notas.forEach(function (n) { document.getElementById('avisos').appendChild(el('p', 'Nota: ' + n, 'nota-dados')); });
 
     // ---------- plano ----------
     document.getElementById('plano').appendChild(tabela(
